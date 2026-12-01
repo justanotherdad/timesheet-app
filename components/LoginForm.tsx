@@ -35,7 +35,10 @@ export default function LoginForm() {
   const [forgotPasswordLoading, setForgotPasswordLoading] = useState(false)
   const [forgotPasswordSuccess, setForgotPasswordSuccess] = useState(false)
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null)
+  const [turnstileWidgetKey, setTurnstileWidgetKey] = useState(0)
   const turnstileRef = useRef<TurnstileInstance | null>(null)
+  // One automatic remount per failure streak. A real onSuccess restores it.
+  const turnstileRemountsRemaining = useRef(1)
   const router = useRouter()
 
   const resetTurnstile = () => {
@@ -43,11 +46,32 @@ export default function LoginForm() {
     turnstileRef.current?.reset()
   }
 
+  const remountTurnstileOnce = () => {
+    setTurnstileToken(null)
+    if (turnstileRemountsRemaining.current <= 0) return false
+    turnstileRemountsRemaining.current -= 1
+    setTurnstileWidgetKey((key) => key + 1)
+    return true
+  }
+
+  const handleTurnstileSuccess = (token: string) => {
+    if (!token.trim()) return
+    setTurnstileToken(token)
+    turnstileRemountsRemaining.current = 1
+  }
+
+  const handleTurnstileFailure = () => {
+    if (!remountTurnstileOnce()) {
+      setError('Please complete the verification challenge.')
+    }
+  }
+
   const submitLogin = async () => {
     setError(null)
 
     if (siteKey && !turnstileToken) {
       setError('Please complete the verification challenge.')
+      remountTurnstileOnce()
       return
     }
 
@@ -106,6 +130,7 @@ export default function LoginForm() {
 
     if (siteKey && !turnstileToken) {
       setError('Please complete the verification challenge.')
+      remountTurnstileOnce()
       return
     }
 
@@ -144,6 +169,20 @@ export default function LoginForm() {
 
   const turnstileConfigured = Boolean(siteKey)
   const showTurnstileConfigError = process.env.NODE_ENV === 'production' && !turnstileConfigured
+
+  const renderTurnstile = () =>
+    turnstileConfigured ? (
+      <Turnstile
+        key={turnstileWidgetKey}
+        ref={turnstileRef}
+        siteKey={siteKey!}
+        onSuccess={handleTurnstileSuccess}
+        onExpire={() => setTurnstileToken(null)}
+        onError={handleTurnstileFailure}
+        onTimeout={handleTurnstileFailure}
+        options={{ theme: 'auto', refreshExpired: 'auto' }}
+      />
+    ) : null
 
   return (
     <>
@@ -192,15 +231,7 @@ export default function LoginForm() {
                 />
               </div>
               {turnstileConfigured && (
-                <div className="flex justify-center">
-                  <Turnstile
-                    ref={turnstileRef}
-                    siteKey={siteKey!}
-                    onSuccess={(token) => setTurnstileToken(token)}
-                    onExpire={() => setTurnstileToken(null)}
-                    options={{ theme: 'auto' }}
-                  />
-                </div>
+                <div className="flex justify-center">{renderTurnstile()}</div>
               )}
               <div className="flex gap-2">
                 <button
@@ -290,15 +321,7 @@ export default function LoginForm() {
           </div>
 
           {turnstileConfigured && (
-            <div className="flex justify-center pt-1">
-              <Turnstile
-                ref={turnstileRef}
-                siteKey={siteKey!}
-                onSuccess={(token) => setTurnstileToken(token)}
-                onExpire={() => setTurnstileToken(null)}
-                options={{ theme: 'auto' }}
-              />
-            </div>
+            <div className="flex justify-center pt-1">{renderTurnstile()}</div>
           )}
 
           <button

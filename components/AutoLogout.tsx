@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect } from 'react'
-import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 
 export const SESSION_START_KEY = 'authSessionStartedAt'
@@ -13,7 +12,6 @@ export default function AutoLogout({
   timeoutMinutes?: number
   maxSessionHours?: number
 }) {
-  const router = useRouter()
   const supabase = createClient()
 
   useEffect(() => {
@@ -30,8 +28,10 @@ export default function AutoLogout({
         // Ignore storage access errors (e.g. private mode).
       }
       await supabase.auth.signOut()
-      router.push('/login')
-      router.refresh()
+      // Full document load so Turnstile initializes cleanly. router.push leaves
+      // the widget without a token the form can submit.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.assign('/login')
     }
 
     // Absolute session cap: anchored to the login time so the session can never
@@ -90,7 +90,7 @@ export default function AutoLogout({
       }
       activityListeners.forEach((cleanup) => cleanup())
     }
-  }, [timeoutMinutes, maxSessionHours, router, supabase])
+  }, [timeoutMinutes, maxSessionHours, supabase])
 
   return null
 }
