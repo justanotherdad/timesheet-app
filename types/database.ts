@@ -1,3 +1,5 @@
+import type { RejectionSnapshot } from '@/lib/timesheet-rejection-diff'
+
 export type UserRole = 'employee' | 'supervisor' | 'manager' | 'admin' | 'super_admin' | 'client'
 
 export type BulletinAudience = 'employee' | 'client'
@@ -36,6 +38,8 @@ export interface WeeklyTimesheet {
   rejected_by_id?: string
   rejected_at?: string
   rejection_reason?: string
+  /** Sheet contents at the moment of rejection. Cleared with the rejection note. */
+  rejection_snapshot?: RejectionSnapshot | null
   employee_signed_at?: string
   /** Free-text notes added by the employee at the bottom of the timesheet. */
   notes?: string | null

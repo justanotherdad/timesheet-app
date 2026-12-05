@@ -8,6 +8,7 @@ import {
   resolveApprovalStage,
   type ApprovalProfileFields,
 } from '@/lib/budget-timesheet-approvers'
+import { buildRejectionSnapshot } from '@/lib/timesheet-rejection-diff'
 import { NextResponse } from 'next/server'
 
 export async function POST(
@@ -110,6 +111,37 @@ export async function POST(
     const rejectorName = (user.profile as { name?: string }).name || 'Approver'
     const rejectionReason = `Rejected by ${rejectorName}: ${note}`
 
+    // Copy the sheet before signatures are cleared and before the employee
+    // replaces the rows on resubmit. A failed read must not reject the sheet.
+    const { data: billableRows, error: billableError } = await adminSupabase
+      .from('timesheet_entries')
+      .select(`
+        sort_order, created_at, po_id, task_description, system_name,
+        mon_hours, tue_hours, wed_hours, thu_hours, fri_hours, sat_hours, sun_hours,
+        sites(name),
+        purchase_orders(po_number),
+        systems(name),
+        deliverables(name),
+        activities(name)
+      `)
+      .eq('timesheet_id', id)
+    if (billableError) {
+      return NextResponse.json({ error: billableError.message }, { status: 500 })
+    }
+    const { data: unbillableRows, error: unbillableError } = await adminSupabase
+      .from('timesheet_unbillable')
+      .select('description, notes, created_at, mon_hours, tue_hours, wed_hours, thu_hours, fri_hours, sat_hours, sun_hours')
+      .eq('timesheet_id', id)
+    if (unbillableError) {
+      return NextResponse.json({ error: unbillableError.message }, { status: 500 })
+    }
+    const rejectionSnapshot = buildRejectionSnapshot({
+      weekEnding: timesheet.week_ending,
+      notes: timesheet.notes,
+      billable: billableRows || [],
+      unbillable: unbillableRows || [],
+    })
+
     const { error: deleteError } = await adminSupabase
       .from('timesheet_signatures')
       .delete()
@@ -124,6 +156,7 @@ export async function POST(
       rejected_by_id: user.id,
       rejected_at: new Date().toISOString(),
       rejection_reason: rejectionReason,
+      rejection_snapshot: rejectionSnapshot,
     }
     if (timesheet.status === 'approved') {
       updatePayload.approved_by_id = null

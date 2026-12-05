@@ -31,6 +31,7 @@ import {
   type ApprovalProfileFields,
 } from '@/lib/budget-timesheet-approvers'
 import { parseConfirmationAssigneeIds, loadCompanySettingsMap, isPendingConfirmationForUser } from '@/lib/timesheet-confirmation'
+import { describeRejectionChanges } from '@/lib/timesheet-rejection-diff'
 import Header from '@/components/Header'
 import ApproveTimesheetButton from '@/components/approvals/ApproveTimesheetButton'
 import ConfirmReceiptButton from '@/components/ConfirmReceiptButton'
@@ -354,11 +355,26 @@ export default async function TimesheetDetailPage({
     profile: owner,
     entries,
   })
+  // Keep the full sheet for the rejection diff. The arrays below are replaced
+  // when a client or budget approver only sees their POs.
+  const entriesForChangeList = entries.slice()
+  const unbillableForChangeList = unbillable.slice()
   const isApproverScopedView = viewScope.mode === 'scoped'
   if (isApproverScopedView) {
     entries = filterBillableEntriesForApproverScope(entries, viewScope)
     unbillable = []
   }
+  const rejectionChanges =
+    timesheet.status === 'submitted' && timesheet.rejection_reason && canShowApproverActions
+      ? describeRejectionChanges({
+          snapshot: timesheet.rejection_snapshot,
+          weekEnding: timesheet.week_ending,
+          notes: timesheet.notes,
+          billable: entriesForChangeList,
+          unbillable: unbillableForChangeList,
+          scope: viewScope,
+        })
+      : null
 
   const weekDates = getWeekDates(timesheet.week_ending)
   const days = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const
@@ -713,11 +729,39 @@ export default async function TimesheetDetailPage({
             {timesheet.status === 'submitted' && timesheet.rejection_reason && canShowApproverActions && (
               <div className="border-t pt-6 mt-6">
                 <div className="p-4 bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-800 rounded flex flex-wrap items-start justify-between gap-2">
-                  <div>
+                  <div className="min-w-0 flex-1">
                     <p className="font-semibold text-amber-900 dark:text-amber-300 mb-1">Rejection note (from previous rejection):</p>
                     <p className="text-amber-800 dark:text-amber-200">{timesheet.rejection_reason}</p>
+                    {rejectionChanges && (
+                      <div className="mt-3 pt-3 border-t border-amber-200 dark:border-amber-700">
+                        <p className="font-semibold text-amber-900 dark:text-amber-300 mb-1">Changes since rejection:</p>
+                        {!rejectionChanges.recorded ? (
+                          <p className="text-amber-800 dark:text-amber-200">Changes from this rejection were not recorded.</p>
+                        ) : rejectionChanges.lines.length === 0 && !rejectionChanges.hiddenOutsideView ? (
+                          <p className="text-amber-800 dark:text-amber-200">No changes since rejection.</p>
+                        ) : (
+                          <>
+                            {rejectionChanges.lines.length > 0 && (
+                              <ul className="list-disc pl-5 space-y-1 text-amber-800 dark:text-amber-200">
+                                {rejectionChanges.lines.map((line, index) => (
+                                  <li key={index} className="whitespace-pre-wrap break-words">{line}</li>
+                                ))}
+                              </ul>
+                            )}
+                            {rejectionChanges.hiddenOutsideView && (
+                              <p className={`text-amber-800 dark:text-amber-200 ${rejectionChanges.lines.length > 0 ? 'mt-2' : ''}`}>
+                                {rejectionChanges.lines.length > 0
+                                  ? 'Other changes are on rows outside your view.'
+                                  : 'Changes exist on rows you cannot see.'}
+                              </p>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    )}
                   </div>
                   <form action={`/dashboard/timesheets/${timesheet.id}/clear-rejection-note`} method="post" className="inline">
+                    {returnTo ? <input type="hidden" name="returnTo" value={safeReturnTo} /> : null}
                     <button
                       type="submit"
                       className="bg-amber-600 text-white px-3 py-1.5 rounded text-sm font-semibold hover:bg-amber-700"
