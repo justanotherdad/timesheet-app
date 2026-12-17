@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, ChevronLeft, ChevronRight, ExternalLink, Plus, Pencil, Trash2, UserMinus, ArrowUpDown, ArrowUp, ArrowDown, X, Upload, FileText, Eye, PowerOff, FileDown } from 'lucide-react'
+import { openAttachmentViewer } from '@/lib/attachment-preview'
 import { pickEffectiveRateForWeek } from '@/lib/po-bill-rate-utils'
 import {
   formatDate,
@@ -1351,12 +1352,8 @@ export default function BasicBudgetView({
                 <div key={att.id} className="flex items-center justify-between py-2 px-3 bg-gray-50 dark:bg-gray-700 rounded-lg">
                   <button
                     type="button"
-                    onClick={async () => {
-                      const res = await fetch(`/api/budget/${po.id}/attachments/${att.id}/download`, fetchOpts)
-                      if (res.ok) {
-                        const { url } = await res.json()
-                        window.open(url)
-                      }
+                    onClick={() => {
+                      openAttachmentViewer(`/dashboard/budget/${po.id}/attachments/${att.id}`)
                     }}
                     className="flex items-center gap-2 text-left hover:text-blue-600 dark:hover:text-blue-400 min-w-0 flex-1"
                   >

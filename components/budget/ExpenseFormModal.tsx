@@ -8,6 +8,7 @@ import {
   EXPENSE_ATTACHMENT_LIMIT,
   expenseAttachmentRejection,
 } from '@/lib/expense-attachments'
+import { openAttachmentViewer, openLocalAttachmentViewer } from '@/lib/attachment-preview'
 
 interface ExpenseFormModalProps {
   poId: string
@@ -188,21 +189,13 @@ export default function ExpenseFormModal({ poId, expense, expenseTypes, readOnly
     await onSave()
   }
 
-  async function openFile(row: AttachmentRow) {
+  function openFile(row: AttachmentRow) {
     if (row.pending) {
-      window.open(URL.createObjectURL(row.file))
+      openLocalAttachmentViewer(row.file)
       return
     }
     if (!persistedId) return
-    const res = await fetch(`/api/budget/${poId}/expenses/${persistedId}/attachments/${row.id}/download`, {
-      credentials: 'include',
-    })
-    if (!res.ok) {
-      setError('Could not open that file.')
-      return
-    }
-    const { url } = await res.json()
-    if (url) window.open(url)
+    openAttachmentViewer(`/dashboard/budget/${poId}/expenses/${persistedId}/attachments/${row.id}`)
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
